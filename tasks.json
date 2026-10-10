@@ -1,0 +1,16 @@
+{
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Bug fix",
+      "description": "take a look at figma",
+      "status": "in_progress"
+    },
+    {
+      "id": "2",
+      "title": "Implement feature",
+      "description": "we should do 1,2 and 3",
+      "status": "in_progress"
+    }
+  ]
+}
