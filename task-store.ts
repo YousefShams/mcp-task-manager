@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +15,10 @@ export const TaskListFileSchema = z.object({
   tasks: z.array(TaskSchema),
 });
 
+export const CreateTaskInputSchema = TaskSchema.omit({ id: true });
+
 export type Task = z.infer<typeof TaskSchema>;
+export type CreateTaskInput = z.infer<typeof CreateTaskInputSchema>;
 
 const tasksFilePath = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -50,11 +54,9 @@ export async function listTasks(): Promise<Task[]> {
   return readTaskFile();
 }
 
-export async function createTask(task: Task): Promise<Task> {
+export async function createTask(input: CreateTaskInput): Promise<Task> {
+  const task: Task = { id: randomUUID(), ...input };
   const tasks = await readTaskFile();
-  if (tasks.some((existing) => existing.id === task.id)) {
-    throw new Error(`Task with id "${task.id}" already exists`);
-  }
   tasks.push(task);
   await writeTaskFile(tasks);
   return task;

@@ -1,6 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { TaskSchema, createTask, deleteTask, listTasks, updateTask } from "./task-store.js";
+import {
+  CreateTaskInputSchema,
+  TaskSchema,
+  createTask,
+  deleteTask,
+  listTasks,
+  updateTask,
+} from "./task-store.js";
 
 const TaskListSchema = z.object({
   tasks: z.array(TaskSchema),
@@ -32,8 +39,8 @@ export function createServer(): McpServer {
   server.registerTool(
     "create-task",
     {
-      description: "Create a new task",
-      inputSchema: TaskSchema,
+      description: "Create a new task (id is assigned automatically)",
+      inputSchema: CreateTaskInputSchema,
       outputSchema: TaskSchema,
     },
     async (input) => {
