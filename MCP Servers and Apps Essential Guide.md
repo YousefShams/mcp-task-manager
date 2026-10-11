@@ -156,6 +156,8 @@ registerAppResource(server, "task-ui", resourceUri,
 
 `ui://` identifies an MCP resource; it is not a website URL.
 
+**Naming:** The part after `ui://` is an arbitrary id (for example `ui://tasks/list`). It does **not** have to match your HTML entry file (`mcp-app.html`) or the built output path. What must match is the **same string** on the tool (`_meta.ui.resourceUri`) and on the resource (`registerAppResource` and each `contents[].uri`). Your server handler chooses which file to read—for this starter, Vite writes `dist/mcp-app.html` because `INPUT=mcp-app.html` in the build script, independent of the `ui://` label.
+
 ### Create the interface
 
 Replace `mcp-app.html` with:
