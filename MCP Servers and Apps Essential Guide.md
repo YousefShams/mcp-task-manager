@@ -16,11 +16,13 @@ App UI ↔ host bridge ↔ MCP server
 
 The model selects a tool and supplies arguments. Your server validates, authorizes, executes, and returns the result.
 
-| Capability | Purpose |
-|---|---|
-| Tool | Callable operation, such as `list_tasks` or `create_task` |
-| Resource | Content read by URI, including an App's HTML |
-| Prompt | Reusable instruction template |
+
+| Capability | Purpose                                                   |
+| ---------- | --------------------------------------------------------- |
+| Tool       | Callable operation, such as `list_tasks` or `create_task` |
+| Resource   | Content read by URI, including an App's HTML              |
+| Prompt     | Reusable instruction template                             |
+
 
 **REST and MCP work together:** a mobile/web app can call `GET /api/tasks`; an MCP tool can call that same backend. Keep existing business logic in the backend.
 
@@ -85,6 +87,8 @@ Result fields:
 - `structuredContent`: validated data for the UI and client.
 - `content`: model-readable text or other supported content blocks.
 - `isError: true`: expected operation failure, such as a missing task. Return useful error text instead of an empty success result.
+
+
 
 ### Run and test
 
@@ -249,9 +253,95 @@ claude mcp add --transport stdio tasks \
 claude mcp list
 ```
 
-**ChatGPT**: provide a reachable HTTPS `/mcp` endpoint or supported **Secure MCP Tunnel**. In **Plugins → Add custom MCP server**, configure the connection and authentication, create and install the plugin, then select it with `@` in a Work conversation. Access depends on account/workspace policy. Refresh the connection after metadata changes. [Connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt)
+### ChatGPT from your laptop (Secure MCP Tunnel)
 
-UI requires an Apps-capable host; a successful tool connection alone does not guarantee rendering.
+ChatGPT cannot open `http://localhost:3001/mcp` on your machine. A **Secure MCP Tunnel** is the bridge:
+
+```text
+ChatGPT  →  OpenAI tunnel  →  tunnel-client (your Mac)  →  localhost:3001/mcp
+```
+
+`tunnel-client` calls OpenAI **outbound**. Your MCP server never needs a public URL. While you use ChatGPT, keep both of these running:
+
+1. The MCP server (`npm start`)
+2. `tunnel-client run`
+
+Official guide: [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
+
+#### What to collect first
+
+| You need | Where to get it |
+|---|---|
+| Tunnel ID (`tunnel_…`) | [Platform → Tunnels](https://platform.openai.com/settings/organization/tunnels). Create a tunnel, copy the ID, and link it to the ChatGPT workspace you will use. |
+| Runtime API key (`sk-…`) | [Platform → API keys](https://platform.openai.com/settings/organization/api-keys). This is **not** on the tunnel page. Create a **Restricted** key with **Tunnels Read** and **Tunnels Use**. |
+| Local MCP URL | `http://localhost:3001/mcp` after `npm start` |
+
+Your Platform role needs **Tunnels Use**. Creating or editing a tunnel also needs **Tunnels Manage**.
+
+#### Do this once
+
+**1. Install `tunnel-client`**
+
+Download it from the [tunnels page](https://platform.openai.com/settings/organization/tunnels) or [GitHub releases](https://github.com/openai/tunnel-client/releases/latest). On Apple Silicon, use `tunnel-client-v*-darwin-arm64.zip`. Put the `tunnel-client` binary on your `PATH` (for example `~/.local/bin`).
+
+**2. Save a profile**
+
+Start the MCP server first, then:
+
+```bash
+export CONTROL_PLANE_API_KEY="sk-..."
+
+tunnel-client init \
+  --sample sample_mcp_remote_no_auth \
+  --profile local-http \
+  --tunnel-id tunnel_0123456789abcdef0123456789abcdef \
+  --mcp-server-url http://localhost:3001/mcp
+```
+
+That writes `~/.config/tunnel-client/local-http.yaml`. Use `sample_mcp_remote_no_auth` for a local HTTP server with no OAuth. Some older docs say `sample_mcp_http_local`; that name is not valid. List real samples with:
+
+```bash
+tunnel-client profiles samples list
+```
+
+Run `init` again only if the tunnel ID or MCP URL changes (`--force` replaces an existing profile).
+
+**3. Add the plugin in ChatGPT**
+
+With `tunnel-client run` already healthy (next section):
+
+1. Open [ChatGPT Plugins](https://chatgpt.com/plugins).
+2. **Add custom MCP server** → **Connection: Tunnel**.
+3. Pick your tunnel, or paste the tunnel ID.
+4. Accept the warning and **Create as a plugin**.
+
+If the tunnel is missing, it is probably linked only to a Platform org, not to this ChatGPT workspace.
+
+#### Do this every time you want ChatGPT to use the server
+
+Terminal 1 — MCP server:
+
+```bash
+npm start
+```
+
+Terminal 2 — tunnel:
+
+```bash
+export CONTROL_PLANE_API_KEY="sk-..."
+tunnel-client doctor --profile local-http --explain
+tunnel-client run --profile local-http
+```
+
+Leave `run` open. `doctor` should say `RESULT ok` before you continue. Status page: [http://127.0.0.1:8080/ui](http://127.0.0.1:8080/ui).
+
+Then in ChatGPT, type `@` and pick the plugin. Ask it to use a tool, for example list tasks. After you change tool names or schemas, refresh the plugin connection so ChatGPT picks up the new metadata.
+
+#### Public server instead of a tunnel
+
+A tunnel is for private testing. A plugin you publish needs a stable public **HTTPS** `/mcp` URL. See [Connect ChatGPT](https://developers.openai.com/plugins/deploy/connect-chatgpt).
+
+UI requires an Apps-capable host. Tools can work even when the App UI does not render.
 
 ## 6. Essential production checks
 
@@ -263,6 +353,8 @@ UI requires an Apps-capable host; a successful tool connection alone does not gu
 - **Deployment:** replace development watch scripts with a production server entry point. This starter's build emits UI and TypeScript declarations, not runnable server JavaScript.
 - **Verification:** test empty data, malformed input, missing records, permission failures, and both chat and UI interaction.
 
+
+
 ## 7. Troubleshooting
 
 | Problem | Check |
@@ -270,8 +362,15 @@ UI requires an Apps-capable host; a successful tool connection alone does not gu
 | Tools missing | Registration, connection status, SDK versions, refreshed metadata |
 | stdio fails | Wrong executable path or non-MCP logs on stdout |
 | Remote connection fails | Reachable endpoint, `/mcp`, authentication, Host/Origin rules |
+| Tunnel `init` rejects the sample name | `tunnel-client profiles samples list`. Local HTTP with no OAuth: `sample_mcp_remote_no_auth` |
+| Tunnel `doctor` fails the API key | Restricted key on [API keys](https://platform.openai.com/settings/organization/api-keys) with Tunnels Read + Use, exported as `CONTROL_PLANE_API_KEY` |
+| Tunnel missing in ChatGPT | Link the tunnel to that ChatGPT workspace, not only a Platform org. Keep `tunnel-client run` up |
+| ChatGPT calls the plugin but tools fail | Both `npm start` and `tunnel-client run` must be running. Re-run `doctor --explain` |
 | Tools work but UI does not | Host support, matching resource URI, MIME type, built HTML |
 | UI stays loading | Bridge connection, handlers registered before `connect()`, valid output |
+
+
+
 
 ## References
 
@@ -280,6 +379,8 @@ UI requires an Apps-capable host; a successful tool connection alone does not gu
 - [Pinned Apps starter](https://github.com/modelcontextprotocol/ext-apps/tree/v2.0.3/examples/quickstart)
 - [MCP Apps SDK](https://apps.extensions.modelcontextprotocol.io/)
 - [ChatGPT UI integration](https://developers.openai.com/plugins/build/chatgpt-ui)
+- [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
+- [tunnel-client releases](https://github.com/openai/tunnel-client/releases/latest)
 - [Claude Code MCP setup](https://code.claude.com/docs/en/mcp)
 
 Version baseline: 10 October 2026. Keep compatible dependencies together when upgrading.
