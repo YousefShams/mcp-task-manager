@@ -2,27 +2,15 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
-
-export const TaskSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  description: z.string(),
-  status: z.enum(["pending", "in_progress", "completed"]),
-});
-
-export const TaskListFileSchema = z.object({
-  tasks: z.array(TaskSchema),
-});
-
-export const CreateTaskInputSchema = TaskSchema.omit({ id: true });
-
-export type Task = z.infer<typeof TaskSchema>;
-export type CreateTaskInput = z.infer<typeof CreateTaskInputSchema>;
+import {
+  type CreateTaskInput,
+  type Task,
+  TaskListSchema,
+} from "../../shared/schemas/task.js";
 
 const tasksFilePath = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
-  "tasks.json",
+  "../../../data/tasks.json",
 );
 
 async function readTaskFile(): Promise<Task[]> {
@@ -41,11 +29,12 @@ async function readTaskFile(): Promise<Task[]> {
     throw error;
   }
 
-  const parsed = TaskListFileSchema.parse(JSON.parse(raw));
+  const parsed = TaskListSchema.parse(JSON.parse(raw));
   return parsed.tasks;
 }
 
 async function writeTaskFile(tasks: Task[]): Promise<void> {
+  await fs.mkdir(path.dirname(tasksFilePath), { recursive: true });
   const payload = JSON.stringify({ tasks }, null, 2) + "\n";
   await fs.writeFile(tasksFilePath, payload, "utf8");
 }
