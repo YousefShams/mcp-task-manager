@@ -1,3 +1,9 @@
+import { readFile } from "node:fs/promises";
+import {
+  RESOURCE_MIME_TYPE,
+  registerAppResource,
+  registerAppTool,
+} from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
@@ -9,6 +15,8 @@ import {
   updateTask,
 } from "./task-store.js";
 
+const resourceUri = "ui://tasks/mcp-app.html";
+
 const TaskListSchema = z.object({
   tasks: z.array(TaskSchema),
 });
@@ -19,12 +27,15 @@ export function createServer(): McpServer {
     version: "1.0.0",
   });
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "list-tasks",
     {
       description: "List tasks and their status",
       inputSchema: z.object({}),
       outputSchema: TaskListSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri } },
     },
     async () => {
       const tasks = await listTasks();
@@ -98,5 +109,25 @@ export function createServer(): McpServer {
       };
     },
   );
+
+  registerAppResource(
+    server,
+    "task-ui",
+    resourceUri,
+    { mimeType: RESOURCE_MIME_TYPE },
+    async () => ({
+      contents: [
+        {
+          uri: resourceUri,
+          mimeType: RESOURCE_MIME_TYPE,
+          text: await readFile(
+            new URL("./dist/mcp-app.html", import.meta.url),
+            "utf8",
+          ),
+        },
+      ],
+    }),
+  );
+
   return server;
 }
