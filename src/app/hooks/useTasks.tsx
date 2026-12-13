@@ -7,13 +7,44 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { TaskListSchema } from "../../shared/schemas/task.js";
 import type { Task } from "../../shared/schemas/task.js";
 import {
-  connectMcpHost,
-  isPreview,
-  loadPreviewTasks,
-  loadTasksFromServer,
+  callServerTool,
+  configure,
+  connect,
+  type McpToolResult,
 } from "../core/mcpHost.js";
+
+export const isPreview = new URLSearchParams(location.search).has("preview");
+
+function parseTasksFromToolResult(result: McpToolResult): Task[] {
+  if (result.isError) {
+    throw new Error("tool_error");
+  }
+  return TaskListSchema.parse(result.structuredContent).tasks;
+}
+
+function tasksFromToolResult(result: McpToolResult): Task[] | null {
+  if (result.isError) return null;
+  const list = TaskListSchema.safeParse(result.structuredContent);
+  if (list.success) return list.data.tasks;
+  return null;
+}
+
+async function loadPreviewTasks(): Promise<Task[]> {
+  const response = await fetch("/tasks.json");
+  if (!response.ok) {
+    throw new Error("fetch_failed");
+  }
+  return TaskListSchema.parse(await response.json()).tasks;
+}
+
+async function loadTasksFromServer(): Promise<Task[]> {
+  return parseTasksFromToolResult(
+    await callServerTool({ name: "list-tasks", arguments: {} }),
+  );
+}
 
 export type TaskLoadError =
   | "loadTasks"
@@ -36,7 +67,9 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TaskLoadError | null>(null);
+  // Tracks whether tasks have been loaded at least once to prevent redundant loading or rendering logic
   const loadedRef = useRef(false);
+  // Tracks the number of refresh requests to detect concurrent requests and prevent state updates from stale data
   const refreshCountRef = useRef(0);
 
   const runLoad = useCallback(
@@ -70,14 +103,21 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    connectMcpHost({
-      onTasksFromTool: (nextTasks) => {
-        loadedRef.current = true;
-        setTasks(nextTasks);
-        setError(null);
-      },
-      onTasksFromToolError: () => {
-        setError("displayTaskData");
+    configure({
+      onToolResult: (result) => {
+        const nextTasks = tasksFromToolResult(result);
+        if (nextTasks) {
+          loadedRef.current = true;
+          setTasks(nextTasks);
+          setError(null);
+          return;
+        }
+        if (result.isError) {
+          setError("displayTaskData");
+          return;
+        }
+        // create-task / delete-task / etc. — reload the list
+        void runLoad(loadTasksFromServer, "refreshTasks");
       },
       onConnected: () => {
         setConnected(true);
@@ -86,6 +126,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         setError("connectHost");
       },
     });
+    connect();
   }, [runLoad]);
 
   const value: TasksContextValue = {

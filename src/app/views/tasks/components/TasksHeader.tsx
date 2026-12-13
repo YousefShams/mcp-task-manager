@@ -1,6 +1,5 @@
 import { appStrings } from "../../../../shared/strings/app.js";
-import { isPreview } from "../../../core/mcpHost.js";
-import type { TaskLoadError } from "../../../hooks/useTasks.js";
+import { isPreview, type TaskLoadError } from "../../../hooks/useTasks.js";
 
 type TasksHeaderProps = {
   error: TaskLoadError | null;
